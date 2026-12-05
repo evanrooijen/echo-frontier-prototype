@@ -1,6 +1,6 @@
 # Echo Frontier — Prototype
 
-Standalone browser-based third-person sci-fi action adventure. No dependencies or build step. Open `index.html` in a browser or serve it with `python -m http.server 8000`.
+Standalone browser-based third-person sci-fi action adventure. Build with `npm install` and `npm run build`, then serve `dist` with `python -m http.server 8000 --directory dist`. GitHub Actions compiles TypeScript and deploys `dist` to Pages. Set Settings → Pages → Source to GitHub Actions. The initial migration preserves the JavaScript logic in a TypeScript file with `@ts-nocheck`; strict typing remains future work.
 
 Recover three energy cores and reach the extraction gate. ECHO-01 follows automatically and fires kinetic bullets at nearby enemies (10 damage, two rounds per second, unlimited ammunition).
 
