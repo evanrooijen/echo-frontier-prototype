@@ -28,14 +28,34 @@ function valid(x,z,r=.48){return x>-23+r&&x<23-r&&z>-8+r&&z<55-r&&!walls.some(([
 function move(o,x,z,r=.48){if(valid(x,o.z,r))o.x=x;if(valid(o.x,z,r))o.z=z}
 function clear(a,b){let n=Math.ceil(dist(a,b)/.2);for(let i=1;i<=n;i++)if(!valid(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n,.03))return false;return true}
 function damage(e,n,who){if(e.hp>0){e.hp-=n;if(e.hp<=0)who.kills++}}
-function update(dt){let pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean),b=i=>!!pad?.buttons[i]?.pressed,edge=i=>b(i)&&!old[i],axis=i=>Math.abs(pad?.axes[i]||0)>.16?pad.axes[i]:0,k=s=>!!keys[s]||touchKeys.has(s),tap=s=>k(s)&&!prev[s];if(edge(9)||tap('escape'))paused=!paused;if(over&&edge(0))reset();
+const controllerStatus=document.querySelector('#controller-status');
+let lastControllerStatus='';
+function readController(){
+  let pad=null, unavailable=false;
+  try {
+    if(typeof navigator.getGamepads!=='function') unavailable=true;
+    else pad=Array.from(navigator.getGamepads()).find(p=>p?.connected)||null;
+  } catch { unavailable=true }
+  const state=pad?'connected':unavailable?'unsupported':'disconnected';
+  const label=pad?'Controller connected'+(pad.mapping==='standard'?'':' (non-standard mapping)'):unavailable?'Controller API unavailable':'No controller detected — press a controller button';
+  const detail=pad?.id||'';
+  const signature=state+label+detail;
+  if(signature!==lastControllerStatus){
+    lastControllerStatus=signature;
+    controllerStatus.dataset.state=state;
+    controllerStatus.querySelector('span').textContent=label;
+    controllerStatus.title=detail;
+  }
+  return pad;
+}
+function update(dt){let pad=readController(),b=i=>!!pad?.buttons[i]?.pressed,edge=i=>b(i)&&!old[i],axis=i=>Math.abs(pad?.axes[i]||0)>.16?pad.axes[i]:0,k=s=>!!keys[s]||touchKeys.has(s),tap=s=>k(s)&&!prev[s];if(edge(9)||tap('escape'))paused=!paused;if(over&&edge(0))reset();
 if(!paused&&!over){time+=dt;if(edge(11)||tap('r'))lock=!lock;let aimX=axis(2),aimZ=-axis(3);if(Math.hypot(aimX,aimZ)>.2&&!lock&&!p.atk)p.face=Math.atan2(aimX,aimZ);let target=en.filter(e=>e.hp>0).sort((a,b)=>dist(a,p)-dist(b,p))[0];if(lock&&target&&dist(target,p)<18){p.face=Math.atan2(target.x-p.x,target.z-p.z);}
 let x=axis(0)+joy.x+Number(k('d'))-Number(k('a')),z=-axis(1)-joy.y+Number(k('w'))-Number(k('s')),m=Math.max(1,Math.hypot(x,z));x/=m;z/=m;let dx=x*Math.cos(yaw)+z*Math.sin(yaw),dz=z*Math.cos(yaw)-x*Math.sin(yaw);p.atk=Math.max(0,p.atk-dt);p.dodge=Math.max(0,p.dodge-dt);let block=b(6)||k('q'),sprint=(b(10)||k('control'))&&p.st>1,speed=block?2.3:sprint?8:5.2;if(Math.hypot(dx,dz)>.08&&!lock&&!p.atk&&!p.dodge&&Math.hypot(aimX,aimZ)<.2&&cameraPointer===null)p.face=Math.atan2(dx,dz);if((edge(1)||tap('shift'))&&p.st>=22&&!p.dodge){p.dodge=.32;p.st-=22;p.atk=0}if((edge(0)||tap(' '))&&p.y===0)p.vy=5.8;p.vy-=15*dt;p.y=Math.max(0,p.y+p.vy*dt);if(!p.y)p.vy=0;if(p.dodge){dx=Math.sin(p.face);dz=Math.cos(p.face);speed=12}else if(p.atk)speed*=.25;move(p,p.x+dx*speed*dt,p.z+dz*speed*dt);p.st=Math.max(0,Math.min(100,p.st+(sprint?-16:block?0:23)*dt));
 let heavy=edge(7)||tap('k');if((heavy||edge(5)||tap('j'))&&!p.atk&&!p.dodge&&p.st>=(heavy?28:12)){p.st-=heavy?28:12;p.atk=heavy?.58:.32;for(let e of en)if(e.hp>0&&dist(e,p)<(heavy?3.5:2.8)&&Math.abs(angle(Math.atan2(e.x-p.x,e.z-p.z)-p.face))<1.5&&clear(p,e)){damage(e,heavy?60:34,p);e.wind=0;e.cd=.7}}
 let near=en.filter(e=>e.hp>0&&dist(e,p)<12&&dist(e,d)<15).sort((a,b)=>dist(a,p)-dist(b,p)),e=lock&&near.includes(target)?target:near[0],a=p.face,anchor={x:p.x+Math.cos(a)*2.1-Math.sin(a)*1.6,z:p.z-Math.sin(a)*2.1-Math.cos(a)*1.6};if(!valid(anchor.x,anchor.z,.35))anchor=p;let l=dist(d,anchor);if(l>20){d.x=p.x;d.z=p.z}else if(l>.18){let a=Math.atan2(anchor.x-d.x,anchor.z-d.z),step=Math.min(l,(l>5?11:6.5)*dt);for(let off of [0,.6,-.6,1.2,-1.2,1.9,-1.9]){let x=d.x+Math.sin(a+off)*step,z=d.z+Math.cos(a+off)*step;if(valid(x,z,.35)){d.x=x;d.z=z;break}}}d.y=2.25+Math.sin(time*3.8)*.16+p.y*.3;d.cd-=dt;d.state=dist(d,p)>7?'RETURNING':e?'ENGAGING':'FOLLOWING';if(e&&dist(d,p)<7){d.face=Math.atan2(e.x-d.x,e.z-d.z);if(d.cd<=0&&clear(d,e)){let dx=e.x-d.x,dz=e.z-d.z,dy=1.1-d.y,n=Math.hypot(dx,dy,dz);bul.push({x:d.x,y:d.y,z:d.z,vx:dx/n*28,vy:dy/n*28,vz:dz/n*28,t:.9});d.cd=.5}}for(let b of bul){let old={x:b.x,z:b.z};b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.t-=dt;if(!clear(old,b)){b.t=0;continue}for(let e of en)if(e.hp>0&&dist(b,e)<.65&&b.y>.2&&b.y<2.1){damage(e,10,d);b.t=0;break}}bul=bul.filter(b=>b.t>0);
 for(let e of en){if(e.hp<=0)continue;e.cd-=dt;let l=dist(e,p);e.face=Math.atan2(p.x-e.x,p.z-e.z);if(e.wind>0){e.wind-=dt;if(e.wind<=0){e.cd=1.5;if(l<2.8&&!p.dodge&&p.y<.8&&clear(e,p)){if(block&&p.st>=10)p.st-=10;else p.hp-=18}}}else if(l<2.3&&e.cd<=0)e.wind=.65;else if(l<12&&l>1.8)move(e,e.x+Math.sin(e.face)*dt*2.3,e.z+Math.cos(e.face)*dt*2.3)}
 for(let a of cores)if(dist(a,p)<1.5)a.taken=true;if(p.hp<=0)over='SIGNAL LOST';else if(cores.every(a=>a.taken)&&dist(p,{x:0,z:52})<2.8)over='MISSION COMPLETE'}
-old=Array.from({length:17},(_,i)=>b(i));Object.keys(prev).forEach(k=>prev[k]=false);Object.assign(prev,keys);touchKeys.forEach(k=>prev[k]=true);hud.textContent='ECHO FRONTIER | HP '+Math.max(0,Math.round(p.hp))+' | Stamina '+Math.round(p.st)+' | Cores '+cores.filter(a=>a.taken).length+'/3 | ECHO-01 '+d.state+' | Kills '+p.kills+'/'+d.kills+' | '+(pad?'Controller connected':'Keyboard / touch')+(lock?' | LOCKED':'')}
+old=Array.from({length:17},(_,i)=>b(i));Object.keys(prev).forEach(k=>prev[k]=false);Object.assign(prev,keys);touchKeys.forEach(k=>prev[k]=true);hud.textContent='ECHO FRONTIER | HP '+Math.max(0,Math.round(p.hp))+' | Stamina '+Math.round(p.st)+' | Cores '+cores.filter(a=>a.taken).length+'/3 | ECHO-01 '+d.state+' | Kills '+p.kills+'/'+d.kills+(lock?' | LOCKED':'')}
 function project(x,y,z){let dx=x-cam.x,dz=z-cam.z;return {x:480+dx*24,y:300-dz*24-y*8,s:24}}
 function poly(v,color,stroke){let q=v.map(a=>project(...a));if(q.some(a=>!a))return;g.beginPath();q.forEach((a,i)=>i?g.lineTo(a.x,a.y):g.moveTo(a.x,a.y));g.closePath();g.fillStyle=color;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke()}}
 function line(a,b,color,w=1){let u=project(...a),v=project(...b);if(!u||!v)return;g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.moveTo(u.x,u.y);g.lineTo(v.x,v.y);g.stroke()}
