@@ -1,0 +1,12 @@
+{
+  "name": "echo-frontier-prototype",
+  "version": "0.3.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc && node scripts/copy-html.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
